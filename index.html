@@ -50,9 +50,23 @@ nav button[aria-current=page]{color:var(--blue)}
 nav b{display:block;font-size:22px;line-height:1.1}nav small{font-size:12px}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 96px);background:#48484a;padding:10px 18px;border-radius:20px;white-space:nowrap}
 [hidden]{display:none!important}
+#lock{position:fixed;inset:0;z-index:10;background:#000;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:calc(env(safe-area-inset-top) + 40px) 24px 24px;text-align:center}
+#dots{font-size:32px;letter-spacing:12px;margin:16px 0;min-height:45px}
+#lockMsg{min-height:24px;margin-bottom:12px}
+#pad{display:grid;grid-template-columns:repeat(3,76px);gap:14px}
+#pad button{height:76px;border-radius:50%;font-size:28px}
+.link{background:none;color:var(--blue);margin-top:16px}
 </style>
 </head>
 <body>
+<div id="lock" role="dialog" aria-modal="true" aria-labelledby="lockTitle">
+  <h2 id="lockTitle">Enter PIN</h2>
+  <div id="dots" aria-live="polite"></div>
+  <div id="lockMsg" class="dim" role="status"></div>
+  <div id="pad"></div>
+  <button class="link" id="forgot">Forgot PIN?</button>
+  <button class="link" id="cancelPin">Cancel</button>
+</div>
 <main>
 <header><h1 id="title">Dashboard</h1><button data-tab="settings" aria-label="Settings">⚙︎ Settings</button></header>
 
@@ -68,6 +82,11 @@ nav b{display:block;font-size:22px;line-height:1.1}nav small{font-size:12px}
     <div class="card"><div class="dim">Expenses</div><div class="stat out" id="expense"></div></div>
   </div>
   <div class="card"><h2>Spending by category</h2><div id="donut"></div><div id="legend"></div></div>
+  <div class="card">
+    <h2 id="flowTitle"></h2>
+    <div class="big" id="flowTotal"></div>
+    <div id="flow"></div>
+  </div>
 </section>
 
 <section id="add" hidden>
@@ -113,6 +132,7 @@ nav b{display:block;font-size:22px;line-height:1.1}nav small{font-size:12px}
   </div>
   <div class="card">
     <h2>Your data</h2>
+    <button class="danger" id="changePin">Change PIN</button>
     <p class="dim">Saved on this device and shared when you are signed in. Export a CSV now and then as a backup.</p>
     <button class="primary" id="export">Export CSV</button>
     <button class="danger" id="reset">Reset data</button>
@@ -227,6 +247,32 @@ function renderDashboard() {
   ).join('') : '<p class="dim">No expenses this month. Tap Add to record one.</p>';
 }
 
+// Running total of income minus expenses, restarting each January
+function renderCashflow() {
+  const year = view.getFullYear(), now = new Date();
+  const list = live().filter(t => t.date.startsWith(year + '-'));
+  // Show months up to today, or further if there are later-dated entries
+  const elapsed = year < now.getFullYear() ? 12 : year > now.getFullYear() ? 0 : now.getMonth() + 1;
+  const count = Math.max(elapsed, ...list.map(t => Number(t.date.slice(5, 7))));
+  let total = 0;
+  const rows = Array.from({length: count}, (_, i) => {
+    const month = list.filter(t => Number(t.date.slice(5, 7)) === i + 1);
+    const net = sum(month, 'income') - sum(month, 'expense');
+    total += net;
+    return {name: new Date(year, i, 1).toLocaleDateString('en-AU', {month:'short'}), net, total};
+  });
+  const max = Math.max(1, ...rows.map(r => Math.abs(r.total)));
+  const signed = c => (c > 0 ? '+' : c < 0 ? '−' : '') + money(Math.abs(c));
+  const tone = c => c < 0 ? 'out' : c > 0 ? 'in' : '';
+  $('flowTitle').textContent = `${year} cumulative net cashflow`;
+  $('flowTotal').textContent = signed(total);
+  $('flowTotal').className = 'big ' + tone(total);
+  $('flow').innerHTML = rows.length ? rows.map(r => `<div style="padding:10px 0;border-top:1px solid #38383a">
+    <div class="row"><span>${r.name}</span><strong class="${tone(r.total)}" style="text-align:right">${signed(r.total)}</strong></div>
+    <div style="height:8px;margin:4px 0;border-radius:4px;background:var(--field)"><div style="height:100%;border-radius:4px;width:${Math.abs(r.total) / max * 100}%;background:var(--${r.total < 0 ? 'red' : 'green'})"></div></div>
+    <small class="dim">Month: ${signed(r.net)}</small></div>`).join('') : '<p class="dim">No entries for this year yet.</p>';
+}
+
 function renderHistory() {
   const q = $('search').value.trim().toLowerCase();
   const ft = $('fType').value, fc = $('fCat').value;
@@ -249,7 +295,7 @@ function renderFilter() {
   $('fCat').value = names.includes(chosen) ? chosen : '';
 }
 
-function render() { renderFilter(); renderDashboard(); renderHistory(); }
+function render() { renderFilter(); renderDashboard(); renderCashflow(); renderHistory(); }
 
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => show(b.dataset.tab));
 document.querySelectorAll('[data-type]').forEach(b => b.onclick = () => setType(b.dataset.type));
@@ -415,6 +461,82 @@ addEventListener('online', sync);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
 setInterval(() => { if (!document.hidden) sync(); }, 60000);
 setSession(session);
+
+// PIN lock: a screen lock for this phone only, not encryption
+const PIN = KEY + '-pin';
+let pinData = null, entry = '', first = '', mode = '', busy = false;
+try { pinData = JSON.parse(localStorage.getItem(PIN)); } catch (e) {}
+
+const dots = () => $('dots').textContent = '●'.repeat(entry.length) + '○'.repeat(4 - entry.length);
+const storePin = () => { try { localStorage.setItem(PIN, JSON.stringify(pinData)); return true; } catch (e) { return false; } };
+async function hash(pin, salt) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(salt + pin));
+  return Array.from(new Uint8Array(buf), b => pad(b.toString(16))).join('');
+}
+function lock(next, msg = '') {
+  mode = next; entry = ''; dots();
+  $('lockTitle').textContent = {unlock:'Enter PIN', set:'Create a 4-digit PIN', confirm:'Enter it again'}[next];
+  $('lockMsg').textContent = msg;
+  $('forgot').hidden = next !== 'unlock';
+  $('cancelPin').hidden = next === 'unlock' || !pinData;
+  $('lock').hidden = false;
+  document.activeElement.blur();
+  document.querySelector('main').inert = document.querySelector('nav').inert = true;
+}
+function unlock() {
+  mode = '';
+  $('lock').hidden = true;
+  document.querySelector('main').inert = document.querySelector('nav').inert = false;
+}
+async function press(key) {
+  if (busy || !mode) return;
+  if (key === '⌫') { entry = entry.slice(0, -1); return dots(); }
+  if (mode === 'unlock' && Date.now() < pinData.until) {
+    return $('lockMsg').textContent = `Too many tries. Wait ${Math.ceil((pinData.until - Date.now()) / 1000)} seconds.`;
+  }
+  entry += key; dots();
+  if (entry.length < 4) return;
+  busy = true;
+  try {
+    if (mode === 'set') { first = entry; lock('confirm'); }
+    else if (mode === 'confirm') {
+      if (entry !== first) return lock('set', 'PINs did not match. Try again.');
+      const salt = crypto.getRandomValues(new Uint32Array(4)).join('-');
+      const old = pinData;
+      pinData = {salt, hash: await hash(entry, salt), fails: 0, until: 0};
+      if (!storePin()) { pinData = old; return lock('set', 'Could not save the PIN on this phone.'); }
+      unlock();
+      toast('PIN saved');
+    } else {
+      const ok = await hash(entry, pinData.salt) === pinData.hash;
+      pinData.fails = ok ? 0 : pinData.fails + 1;
+      if (pinData.fails >= 5) { pinData.fails = 0; pinData.until = Date.now() + 30000; }
+      storePin();
+      if (ok) unlock();
+      else lock('unlock', Date.now() < pinData.until ? 'Too many tries. Wait 30 seconds.' : 'Wrong PIN. Try again.');
+    }
+  } finally { busy = false; }
+}
+
+for (const k of ['1','2','3','4','5','6','7','8','9','','0','⌫']) {
+  const b = document.createElement(k ? 'button' : 'span');
+  b.textContent = k;
+  if (k) { b.type = 'button'; b.onclick = () => press(k); }
+  if (k === '⌫') b.setAttribute('aria-label', 'Delete digit');
+  $('pad').appendChild(b);
+}
+$('changePin').onclick = () => lock('set');
+$('cancelPin').onclick = unlock;
+$('forgot').onclick = () => {
+  const unsent = items.filter(t => !t.deleted && !t.synced).length;
+  if (!confirm(`Reset the PIN? This erases the ledger from this phone and signs you out. Synced entries stay online.${unsent ? ` ${unsent} unsynced entries will be LOST.` : ''}`)) return;
+  session = null;
+  try { [KEY, KEY + '-backup', AUTH, PIN].forEach(k => localStorage.removeItem(k)); } catch (e) {}
+  location.reload();
+};
+// Lock again whenever the app goes into the background
+document.addEventListener('visibilitychange', () => { if (document.hidden && pinData) lock('unlock'); });
+lock(pinData ? 'unlock' : 'set');
 
 $('date').value = today();
 sync();

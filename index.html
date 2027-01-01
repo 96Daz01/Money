@@ -99,8 +99,21 @@ nav b{display:block;font-size:22px;line-height:1.1}nav small{font-size:12px}
 
 <section id="settings" hidden>
   <div class="card">
+    <h2>Sharing</h2>
+    <p class="dim" id="status" role="status"></p>
+    <form id="login" novalidate>
+      <label for="email">Email</label><input id="email" type="email" autocomplete="username" autocapitalize="off">
+      <label for="password">Password</label><input id="password" type="password" autocomplete="current-password">
+      <button class="primary">Sign in</button>
+    </form>
+    <div id="account">
+      <button class="primary" id="syncNow">Sync now</button>
+      <button class="danger" id="signout">Sign out</button>
+    </div>
+  </div>
+  <div class="card">
     <h2>Your data</h2>
-    <p class="dim">Saved only on this device. Export a CSV now and then as a backup.</p>
+    <p class="dim">Saved on this device and shared when you are signed in. Export a CSV now and then as a backup.</p>
     <button class="primary" id="export">Export CSV</button>
     <button class="danger" id="reset">Reset data</button>
   </div>
@@ -116,7 +129,11 @@ nav b{display:block;font-size:22px;line-height:1.1}nav small{font-size:12px}
 
 <script>
 'use strict';
+// PASTE YOUR TWO SUPABASE VALUES HERE
+const SUPABASE_URL = 'https://qhdesrqwhakqjasuhmuj.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_qk-4frojOEfecAbEwbaFIA_AASoV9PE';
 const KEY = 'daz-money-v1';
+const AUTH = KEY + '-session';
 const CATS = {Food:'#ff9f0a', Transport:'#0a84ff', Bills:'#bf5af2', Shopping:'#ff375f', Entertainment:'#64d2ff', Salary:'#30d158', Other:'#98989d'};
 const $ = id => document.getElementById(id);
 const aud = new Intl.NumberFormat('en-AU', {style:'currency', currency:'AUD', currencyDisplay:'narrowSymbol'});
@@ -173,13 +190,15 @@ function setType(t) {
 
 const sum = (list, t) => list.reduce((n, x) => x.type === t ? n + x.cents : n, 0);
 
+const live = () => items.filter(t => !t.deleted);
+
 function renderDashboard() {
-  const balance = sum(items, 'income') - sum(items, 'expense');
+  const balance = sum(live(), 'income') - sum(live(), 'expense');
   $('balance').textContent = money(balance);
   $('balance').className = 'big' + (balance < 0 ? ' out' : '');
 
   const prefix = `${view.getFullYear()}-${pad(view.getMonth()+1)}`;
-  const month = items.filter(t => t.date.startsWith(prefix));
+  const month = live().filter(t => t.date.startsWith(prefix));
   const spent = sum(month, 'expense');
   $('month').textContent = view.toLocaleDateString('en-AU', {month:'long', year:'numeric'});
   $('income').textContent = money(sum(month, 'income'));
@@ -205,7 +224,7 @@ function renderDashboard() {
 function renderHistory() {
   const q = $('search').value.trim().toLowerCase();
   const ft = $('fType').value, fc = $('fCat').value;
-  const found = items
+  const found = live()
     .filter(t => (!ft || t.type === ft) && (!fc || t.category === fc) &&
       `${t.note} ${t.category} ${(t.cents/100).toFixed(2)} ${t.date}`.toLowerCase().includes(q))
     .sort((a, b) => b.date.localeCompare(a.date) || b.created - a.created);
@@ -214,7 +233,7 @@ function renderHistory() {
     return `<div class="item"><div>${esc(t.note || t.category)}<small>${t.category}, ${date}</small></div>
       <strong class="${t.type === 'income' ? 'in' : 'out'}">${t.type === 'income' ? '+' : '−'}${money(t.cents)}</strong>
       <button data-del="${esc(t.id)}" aria-label="Delete">✕</button></div>`;
-  }).join('') : `<p class="dim">${items.length ? 'No matches. Try another search or filter.' : 'No transactions yet. Tap Add to record one.'}</p>`;
+  }).join('') : `<p class="dim">${live().length ? 'No matches. Try another search or filter.' : 'No transactions yet. Tap Add to record one.'}</p>`;
 }
 
 function render() { renderDashboard(); renderHistory(); }
@@ -240,6 +259,7 @@ $('form').onsubmit = e => {
   const t = {id: Date.now().toString(36) + Math.random().toString(36).slice(2), created: Date.now(),
     type, cents, category: $('category').value, date: $('date').value, note: $('note').value.trim()};
   if (!save([...items, t])) return;
+  sync();
   view = new Date(Number(t.date.slice(0,4)), Number(t.date.slice(5,7)) - 1, 1);
   $('amount').value = $('note').value = '';
   $('date').value = today();
@@ -250,18 +270,19 @@ $('form').onsubmit = e => {
 
 $('list').onclick = e => {
   const b = e.target.closest('[data-del]');
-  if (b && confirm('Delete this transaction?') && save(items.filter(t => t.id !== b.dataset.del))) {
+  if (b && confirm('Delete this transaction?') && save(items.map(t => t.id === b.dataset.del ? {...t, deleted:true, synced:false} : t))) {
+    sync();
     render();
     toast('Transaction deleted');
   }
 };
 
 $('export').onclick = async () => {
-  if (!items.length) return toast('Nothing to export yet');
+  if (!live().length) return toast('Nothing to export yet');
   // Quote every field and stop spreadsheet apps treating notes as formulas
   const cell = v => `"${String(v).replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
   const rows = [['Date','Type','Category','Amount (AUD)','Note'],
-    ...[...items].sort((a, b) => a.date.localeCompare(b.date))
+    ...live().sort((a, b) => a.date.localeCompare(b.date))
       .map(t => [t.date, t.type, t.category, (t.cents/100).toFixed(2), t.note])];
   const csv = '\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n');
   const file = new File([csv], `money-${today()}.csv`, {type:'text/csv'});
@@ -280,14 +301,114 @@ $('export').onclick = async () => {
 };
 
 $('reset').onclick = () => {
-  if (confirm('Delete all transactions? This cannot be undone.') && save([])) {
+  if (confirm('Delete ALL transactions for everyone sharing this ledger? This cannot be undone.') && save(items.map(t => ({...t, deleted:true, synced:false})))) {
+    sync();
     try { localStorage.removeItem(KEY + '-backup'); } catch (e) {}
     render();
-    toast('All data deleted');
+    toast('All transactions deleted');
   }
 };
 
+let session = null;
+try { session = JSON.parse(localStorage.getItem(AUTH)); } catch (e) {}
+let syncing = false, again = false;
+
+function setSession(s) {
+  session = s;
+  try { s ? localStorage.setItem(AUTH, JSON.stringify(s)) : localStorage.removeItem(AUTH); } catch (e) {}
+  $('login').hidden = !!s;
+  $('account').hidden = !s;
+}
+const status = msg => $('status').textContent = msg;
+
+async function api(path, options = {}, token) {
+  const headers = {apikey: SUPABASE_KEY, 'Content-Type': 'application/json', ...options.headers};
+  if (token) headers.Authorization = 'Bearer ' + token;
+  const res = await fetch(SUPABASE_URL + path, {...options, headers});
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : null;
+  if (!res.ok) throw Object.assign(new Error(data?.msg || data?.message || data?.error_description || 'Request failed'), {code: res.status});
+  return data;
+}
+async function auth(grant, body) {
+  const d = await api('/auth/v1/token?grant_type=' + grant, {method:'POST', body: JSON.stringify(body)});
+  return {access: d.access_token, refresh: d.refresh_token, expires: Date.now() + d.expires_in * 1000, email: d.user.email};
+}
+
+async function sync() {
+  if (!session) return status('Not signed in. Entries stay on this phone.');
+  if (syncing) { again = true; return; }
+  syncing = true;
+  status('Syncing…');
+  let mine = session;
+  // Stop if the person signs out while a request is in flight
+  const check = () => { if (session !== mine) throw new Error('cancelled'); };
+  try {
+    if (Date.now() > mine.expires - 60000) {
+      const fresh = await auth('refresh_token', {refresh_token: mine.refresh});
+      check();
+      setSession(mine = fresh);
+    }
+    const call = async (path, options) => { const d = await api('/rest/v1/' + path, options, mine.access); check(); return d; };
+    if (!(await call('members?select=user_id')).length) throw new Error('This account has not been added to the household. Run the last part of setup.sql.');
+
+    const pending = items.filter(t => !t.synced);
+    // New entries never overwrite, so a retry cannot undo someone else's deletion
+    for (const [deleted, mode] of [[false, 'ignore-duplicates'], [true, 'merge-duplicates']]) {
+      const rows = pending.filter(t => !!t.deleted === deleted).map(({id, created, type, cents, category, date, note}) =>
+        ({id, created, type, cents, category, date, note, deleted}));
+      if (rows.length) await call('transactions?on_conflict=id', {method:'POST', headers:{Prefer:`resolution=${mode},return=minimal`}, body: JSON.stringify(rows)});
+    }
+    const sent = new Map(pending.map(t => [t.id, !!t.deleted]));
+    if (!save(items.map(t => sent.get(t.id) === !!t.deleted ? {...t, synced:true} : t))) throw new Error('Could not save on this phone.');
+
+    const remote = [];
+    let page;
+    do {
+      page = await call(`transactions?select=*&order=id&limit=1000&offset=${remote.length}`);
+      remote.push(...page);
+    } while (page.length);
+    const merged = new Map(remote.map(t => [t.id, {...t, synced:true}]));
+    items.filter(t => !t.synced).forEach(t => merged.set(t.id, t));
+    if (save([...merged.values()])) { render(); status(`Signed in as ${mine.email}. Last synced ${new Date().toLocaleTimeString('en-AU', {timeStyle:'short'})}.`); }
+  } catch (e) {
+    if (session !== mine) again = !!session;
+    else if (e.code === 400 && Date.now() > mine.expires - 60000) { setSession(null); status('Please sign in again. Your entries are still here.'); }
+    else status(e instanceof TypeError ? 'Offline or cannot reach Supabase. Will retry.' : 'Sync failed: ' + e.message);
+  } finally {
+    syncing = false;
+    if (again) { again = false; sync(); }
+  }
+}
+
+$('login').onsubmit = async e => {
+  e.preventDefault();
+  status('Signing in…');
+  try {
+    setSession(await auth('password', {email: $('email').value.trim(), password: $('password').value}));
+    $('password').value = '';
+    sync();
+  } catch (err) {
+    status(err instanceof TypeError ? 'Cannot reach Supabase. Check your connection and the URL.' : 'Sign in failed: ' + err.message);
+  }
+};
+$('syncNow').onclick = sync;
+$('signout').onclick = () => {
+  const unsent = items.filter(t => !t.synced).length;
+  if (!confirm(unsent ? `${unsent} change(s) have not synced and will be lost. Sign out anyway?` : 'Sign out and remove the ledger from this phone?')) return;
+  if (!save([])) return;
+  try { localStorage.removeItem(KEY + '-backup'); } catch (e) {}
+  setSession(null);
+  render();
+  status('Signed out.');
+};
+addEventListener('online', sync);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) sync(); });
+setInterval(() => { if (!document.hidden) sync(); }, 60000);
+setSession(session);
+
 $('date').value = today();
+sync();
 setType('expense');
 show('dashboard');
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

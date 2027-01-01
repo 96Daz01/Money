@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Money">
+<meta name="theme-color" content="#000000">
+<title>Money</title>
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+:root{color-scheme:dark;--card:#1c1c1e;--field:#2c2c2e;--text:#fff;--dim:#aeaeb2;--blue:#0a84ff;--green:#30d158;--red:#ff453a}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{background:#000;color:var(--text);font:16px/1.4 -apple-system,BlinkMacSystemFont,sans-serif;
+  padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 84px)}
+main{max-width:520px;margin:auto}
+header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+h1{font-size:32px}h2{font-size:18px;margin-bottom:12px}
+button,input,select{font:inherit;font-size:16px;color:inherit;min-height:48px;border:0;border-radius:12px}
+button{background:var(--field);font-weight:600;padding:0 14px;cursor:pointer}
+input,select{display:block;width:100%;min-width:0;background:var(--field);padding:0 12px;-webkit-appearance:none;appearance:none}
+input[type=date]{text-align:left}
+input::-webkit-date-and-time-value{text-align:left}
+label{display:block;color:var(--dim);margin:14px 0 6px}
+.card{background:var(--card);border-radius:18px;padding:16px;margin-bottom:12px}
+.big{font-size:40px;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.dim{color:var(--dim)}.in{color:var(--green)}.out{color:var(--red)}
+.row{display:flex;gap:10px;align-items:center}.row>*{flex:1;min-width:0}
+.row>.fit{flex:none}
+.stat{font-size:22px;font-weight:700;overflow-wrap:anywhere}
+#donut{width:190px;height:190px;border-radius:50%;margin:0 auto 16px;display:grid;place-items:center;
+  -webkit-mask:radial-gradient(circle,transparent 58%,#000 59%);mask:radial-gradient(circle,transparent 58%,#000 59%)}
+.leg{display:flex;align-items:center;gap:8px;padding:6px 0}.leg span:nth-child(2){flex:1}
+.dot{width:12px;height:12px;border-radius:50%}
+.seg{display:flex;background:var(--field);border-radius:12px;padding:3px}
+.seg button{flex:1;background:none;min-height:44px}
+.seg button[aria-pressed=true]{background:#636366}
+.primary{background:var(--blue);width:100%;margin-top:18px}
+.danger{color:var(--red);width:100%;margin-top:10px}
+.item{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid #38383a}
+.item:first-child{border-top:0}
+.item>div{flex:1;min-width:0;overflow-wrap:anywhere}
+.item small{display:block;color:var(--dim);font-size:13px}
+.item button{min-width:48px;color:var(--red)}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#161618;border-top:1px solid #38383a;padding:6px 8px calc(env(safe-area-inset-bottom) + 6px)}
+nav button{flex:1;background:none;color:var(--dim);min-height:54px}
+nav button[aria-current=page]{color:var(--blue)}
+nav b{display:block;font-size:22px;line-height:1.1}nav small{font-size:12px}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 96px);background:#48484a;padding:10px 18px;border-radius:20px;white-space:nowrap}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<header><h1 id="title">Dashboard</h1><button data-tab="settings" aria-label="Settings">⚙︎ Settings</button></header>
+
+<section id="dashboard">
+  <div class="card"><div class="dim">Total balance</div><div class="big" id="balance"></div></div>
+  <div class="card row">
+    <button class="fit" id="prev" aria-label="Previous month">‹</button>
+    <strong id="month" style="text-align:center"></strong>
+    <button class="fit" id="next" aria-label="Next month">›</button>
+  </div>
+  <div class="row">
+    <div class="card"><div class="dim">Income</div><div class="stat in" id="income"></div></div>
+    <div class="card"><div class="dim">Expenses</div><div class="stat out" id="expense"></div></div>
+  </div>
+  <div class="card"><h2>Spending by category</h2><div id="donut"></div><div id="legend"></div></div>
+</section>
+
+<section id="add" hidden>
+  <form class="card" id="form" novalidate>
+    <div class="seg">
+      <button type="button" data-type="expense">Expense</button>
+      <button type="button" data-type="income">Income</button>
+    </div>
+    <label for="amount">Amount ($)</label>
+    <input id="amount" inputmode="decimal" placeholder="0.00" autocomplete="off">
+    <label for="category">Category</label>
+    <select id="category"></select>
+    <label for="date">Date</label>
+    <input id="date" type="date">
+    <label for="note">Note</label>
+    <input id="note" maxlength="80" placeholder="Optional" autocomplete="off">
+    <button class="primary">Save transaction</button>
+  </form>
+</section>
+
+<section id="history" hidden>
+  <input id="search" type="search" placeholder="Search notes, categories or amounts">
+  <div class="row" style="margin:10px 0">
+    <select id="fType" aria-label="Filter by type"><option value="">All types</option><option value="expense">Expenses</option><option value="income">Income</option></select>
+    <select id="fCat" aria-label="Filter by category"><option value="">All categories</option></select>
+  </div>
+  <div class="card" id="list"></div>
+</section>
+
+<section id="settings" hidden>
+  <div class="card">
+    <h2>Your data</h2>
+    <p class="dim">Saved only on this device. Export a CSV now and then as a backup.</p>
+    <button class="primary" id="export">Export CSV</button>
+    <button class="danger" id="reset">Reset data</button>
+  </div>
+</section>
+</main>
+
+<div id="toast" role="status" hidden></div>
+<nav>
+  <button data-tab="dashboard"><b>◔</b><small>Dashboard</small></button>
+  <button data-tab="add"><b>＋</b><small>Add</small></button>
+  <button data-tab="history"><b>☰</b><small>History</small></button>
+</nav>
+
+<script>
+'use strict';
+const KEY = 'daz-money-v1';
+const CATS = {Food:'#ff9f0a', Transport:'#0a84ff', Bills:'#bf5af2', Shopping:'#ff375f', Entertainment:'#64d2ff', Salary:'#30d158', Other:'#98989d'};
+const $ = id => document.getElementById(id);
+const aud = new Intl.NumberFormat('en-AU', {style:'currency', currency:'AUD', currencyDisplay:'narrowSymbol'});
+const money = cents => aud.format(cents / 100);
+const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+const pad = n => String(n).padStart(2, '0');
+// Local date, not UTC, so "today" is right in Australia
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
+
+let items = load();
+let type = 'expense';
+let view = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+let toastTimer;
+
+function load() {
+  let raw = null;
+  try {
+    raw = localStorage.getItem(KEY);
+    const data = JSON.parse(raw || '[]');
+    if (!Array.isArray(data)) throw new Error('bad data');
+    return data.filter(t => t && Number.isInteger(t.cents) && typeof t.date === 'string' && CATS[t.category]);
+  } catch (e) {
+    // Keep a copy of unreadable data so the next save can't destroy it
+    try { if (raw) localStorage.setItem(KEY + '-backup', raw); } catch (_) {}
+    return [];
+  }
+}
+function save(next) {
+  try { localStorage.setItem(KEY, JSON.stringify(next)); }
+  catch (e) { alert('Could not save. Check Safari is not in Private Browsing and storage is not full.'); return false; }
+  items = next;
+  return true;
+}
+function toast(msg) {
+  $('toast').textContent = msg;
+  $('toast').hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('toast').hidden = true, 1800);
+}
+
+function show(tab) {
+  document.querySelectorAll('section').forEach(s => s.hidden = s.id !== tab);
+  document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'));
+  $('title').textContent = tab[0].toUpperCase() + tab.slice(1);
+  scrollTo(0, 0);
+  render();
+}
+
+function setType(t) {
+  type = t;
+  document.querySelectorAll('[data-type]').forEach(b => b.setAttribute('aria-pressed', b.dataset.type === t));
+  $('category').value = t === 'income' ? 'Salary' : 'Food';
+}
+
+const sum = (list, t) => list.reduce((n, x) => x.type === t ? n + x.cents : n, 0);
+
+function renderDashboard() {
+  const balance = sum(items, 'income') - sum(items, 'expense');
+  $('balance').textContent = money(balance);
+  $('balance').className = 'big' + (balance < 0 ? ' out' : '');
+
+  const prefix = `${view.getFullYear()}-${pad(view.getMonth()+1)}`;
+  const month = items.filter(t => t.date.startsWith(prefix));
+  const spent = sum(month, 'expense');
+  $('month').textContent = view.toLocaleDateString('en-AU', {month:'long', year:'numeric'});
+  $('income').textContent = money(sum(month, 'income'));
+  $('expense').textContent = money(spent);
+
+  const totals = Object.keys(CATS)
+    .map(c => [c, sum(month.filter(t => t.category === c), 'expense')])
+    .filter(x => x[1] > 0)
+    .sort((a, b) => b[1] - a[1]);
+  let from = 0;
+  const slices = totals.map(([c, v]) => {
+    const to = from + v / spent * 100;
+    const slice = `${CATS[c]} ${from}% ${to}%`;
+    from = to;
+    return slice;
+  });
+  $('donut').style.background = slices.length ? `conic-gradient(${slices.join(',')})` : '#38383a';
+  $('legend').innerHTML = totals.length ? totals.map(([c, v]) =>
+    `<div class="leg"><span class="dot" style="background:${CATS[c]}"></span><span>${c}</span><span class="dim">${Math.round(v/spent*100)}%</span><strong>${money(v)}</strong></div>`
+  ).join('') : '<p class="dim">No expenses this month. Tap Add to record one.</p>';
+}
+
+function renderHistory() {
+  const q = $('search').value.trim().toLowerCase();
+  const ft = $('fType').value, fc = $('fCat').value;
+  const found = items
+    .filter(t => (!ft || t.type === ft) && (!fc || t.category === fc) &&
+      `${t.note} ${t.category} ${(t.cents/100).toFixed(2)} ${t.date}`.toLowerCase().includes(q))
+    .sort((a, b) => b.date.localeCompare(a.date) || b.created - a.created);
+  $('list').innerHTML = found.length ? found.map(t => {
+    const date = new Date(t.date + 'T00:00').toLocaleDateString('en-AU', {day:'numeric', month:'short', year:'numeric'});
+    return `<div class="item"><div>${esc(t.note || t.category)}<small>${t.category}, ${date}</small></div>
+      <strong class="${t.type === 'income' ? 'in' : 'out'}">${t.type === 'income' ? '+' : '−'}${money(t.cents)}</strong>
+      <button data-del="${esc(t.id)}" aria-label="Delete">✕</button></div>`;
+  }).join('') : `<p class="dim">${items.length ? 'No matches. Try another search or filter.' : 'No transactions yet. Tap Add to record one.'}</p>`;
+}
+
+function render() { renderDashboard(); renderHistory(); }
+
+for (const c of Object.keys(CATS)) {
+  $('category').add(new Option(c, c));
+  $('fCat').add(new Option(c, c));
+}
+
+document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => show(b.dataset.tab));
+document.querySelectorAll('[data-type]').forEach(b => b.onclick = () => setType(b.dataset.type));
+$('prev').onclick = () => { view.setMonth(view.getMonth() - 1); render(); };
+$('next').onclick = () => { view.setMonth(view.getMonth() + 1); render(); };
+['search', 'fType', 'fCat'].forEach(id => $(id).addEventListener('input', renderHistory));
+
+$('form').onsubmit = e => {
+  e.preventDefault();
+  const text = $('amount').value.replace(/[$,\s]/g, '');
+  const cents = Math.round(Number(text) * 100);
+  if (!/^(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(text) || cents <= 0 || !Number.isSafeInteger(cents))
+    return alert('Enter an amount above $0, with up to 2 decimal places.');
+  if (!$('date').value) return alert('Choose a date.');
+  const t = {id: Date.now().toString(36) + Math.random().toString(36).slice(2), created: Date.now(),
+    type, cents, category: $('category').value, date: $('date').value, note: $('note').value.trim()};
+  if (!save([...items, t])) return;
+  view = new Date(Number(t.date.slice(0,4)), Number(t.date.slice(5,7)) - 1, 1);
+  $('amount').value = $('note').value = '';
+  $('date').value = today();
+  document.activeElement.blur();
+  render();
+  toast('Transaction saved');
+};
+
+$('list').onclick = e => {
+  const b = e.target.closest('[data-del]');
+  if (b && confirm('Delete this transaction?') && save(items.filter(t => t.id !== b.dataset.del))) {
+    render();
+    toast('Transaction deleted');
+  }
+};
+
+$('export').onclick = async () => {
+  if (!items.length) return toast('Nothing to export yet');
+  // Quote every field and stop spreadsheet apps treating notes as formulas
+  const cell = v => `"${String(v).replace(/^[=+\-@\t\r]/, "'$&").replace(/"/g, '""')}"`;
+  const rows = [['Date','Type','Category','Amount (AUD)','Note'],
+    ...[...items].sort((a, b) => a.date.localeCompare(b.date))
+      .map(t => [t.date, t.type, t.category, (t.cents/100).toFixed(2), t.note])];
+  const csv = '\ufeff' + rows.map(r => r.map(cell).join(',')).join('\r\n');
+  const file = new File([csv], `money-${today()}.csv`, {type:'text/csv'});
+  // The share sheet is the most dependable way to save a file on iPhone
+  if (navigator.canShare && navigator.canShare({files:[file]})) {
+    try { await navigator.share({files:[file]}); return; }
+    catch (e) { if (e.name === 'AbortError') return; }
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(file);
+  a.download = file.name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
+
+$('reset').onclick = () => {
+  if (confirm('Delete all transactions? This cannot be undone.') && save([])) {
+    try { localStorage.removeItem(KEY + '-backup'); } catch (e) {}
+    render();
+    toast('All data deleted');
+  }
+};
+
+$('date').value = today();
+setType('expense');
+show('dashboard');
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+</script>
+</body>
+</html>

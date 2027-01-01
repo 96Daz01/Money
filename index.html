@@ -134,7 +134,13 @@ const SUPABASE_URL = 'https://qhdesrqwhakqjasuhmuj.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_qk-4frojOEfecAbEwbaFIA_AASoV9PE';
 const KEY = 'daz-money-v1';
 const AUTH = KEY + '-session';
-const CATS = {Food:'#ff9f0a', Transport:'#0a84ff', Bills:'#bf5af2', Shopping:'#ff375f', Entertainment:'#64d2ff', Salary:'#30d158', Other:'#98989d'};
+const LISTS = {
+  income: ['BR Income', 'GA Income', 'Money Received', 'Salary'],
+  expense: ['BC Expenses', 'BC Mortgage', 'BR Expenses', 'BR Mortgage', 'Car Expenses', 'Eating Out', 'Fitness', 'GA Expenses',
+    'GA Mortgage', 'Groceries', 'Health', 'Husband’s Other', 'Personal Bills', 'Subscriptions', 'Wife’s Other', 'Work Lunches']
+};
+// One distinct colour per expense category; older categories show grey
+const colour = c => { const i = LISTS.expense.indexOf(c); return i < 0 ? '#8e8e93' : `hsl(${i * 137.5 % 360} 80% 60%)`; };
 const $ = id => document.getElementById(id);
 const aud = new Intl.NumberFormat('en-AU', {style:'currency', currency:'AUD', currencyDisplay:'narrowSymbol'});
 const money = cents => aud.format(cents / 100);
@@ -154,7 +160,7 @@ function load() {
     raw = localStorage.getItem(KEY);
     const data = JSON.parse(raw || '[]');
     if (!Array.isArray(data)) throw new Error('bad data');
-    return data.filter(t => t && Number.isInteger(t.cents) && typeof t.date === 'string' && CATS[t.category]);
+    return data.filter(t => t && Number.isInteger(t.cents) && typeof t.date === 'string' && typeof t.category === 'string');
   } catch (e) {
     // Keep a copy of unreadable data so the next save can't destroy it
     try { if (raw) localStorage.setItem(KEY + '-backup', raw); } catch (_) {}
@@ -185,7 +191,7 @@ function show(tab) {
 function setType(t) {
   type = t;
   document.querySelectorAll('[data-type]').forEach(b => b.setAttribute('aria-pressed', b.dataset.type === t));
-  $('category').value = t === 'income' ? 'Salary' : 'Food';
+  $('category').replaceChildren(new Option('Choose a category', ''), ...LISTS[t].map(c => new Option(c, c)));
 }
 
 const sum = (list, t) => list.reduce((n, x) => x.type === t ? n + x.cents : n, 0);
@@ -204,20 +210,20 @@ function renderDashboard() {
   $('income').textContent = money(sum(month, 'income'));
   $('expense').textContent = money(spent);
 
-  const totals = Object.keys(CATS)
+  const totals = [...new Set(month.map(t => t.category))]
     .map(c => [c, sum(month.filter(t => t.category === c), 'expense')])
     .filter(x => x[1] > 0)
     .sort((a, b) => b[1] - a[1]);
   let from = 0;
   const slices = totals.map(([c, v]) => {
     const to = from + v / spent * 100;
-    const slice = `${CATS[c]} ${from}% ${to}%`;
+    const slice = `${colour(c)} ${from}% ${to}%`;
     from = to;
     return slice;
   });
   $('donut').style.background = slices.length ? `conic-gradient(${slices.join(',')})` : '#38383a';
   $('legend').innerHTML = totals.length ? totals.map(([c, v]) =>
-    `<div class="leg"><span class="dot" style="background:${CATS[c]}"></span><span>${c}</span><span class="dim">${Math.round(v/spent*100)}%</span><strong>${money(v)}</strong></div>`
+    `<div class="leg"><span class="dot" style="background:${colour(c)}"></span><span>${esc(c)}</span><span class="dim">${Math.round(v/spent*100)}%</span><strong>${money(v)}</strong></div>`
   ).join('') : '<p class="dim">No expenses this month. Tap Add to record one.</p>';
 }
 
@@ -230,18 +236,20 @@ function renderHistory() {
     .sort((a, b) => b.date.localeCompare(a.date) || b.created - a.created);
   $('list').innerHTML = found.length ? found.map(t => {
     const date = new Date(t.date + 'T00:00').toLocaleDateString('en-AU', {day:'numeric', month:'short', year:'numeric'});
-    return `<div class="item"><div>${esc(t.note || t.category)}<small>${t.category}, ${date}</small></div>
+    return `<div class="item"><div>${esc(t.note || t.category)}<small>${esc(t.category)}, ${date}</small></div>
       <strong class="${t.type === 'income' ? 'in' : 'out'}">${t.type === 'income' ? '+' : '−'}${money(t.cents)}</strong>
       <button data-del="${esc(t.id)}" aria-label="Delete">✕</button></div>`;
   }).join('') : `<p class="dim">${live().length ? 'No matches. Try another search or filter.' : 'No transactions yet. Tap Add to record one.'}</p>`;
 }
 
-function render() { renderDashboard(); renderHistory(); }
-
-for (const c of Object.keys(CATS)) {
-  $('category').add(new Option(c, c));
-  $('fCat').add(new Option(c, c));
+function renderFilter() {
+  const chosen = $('fCat').value;
+  const names = [...new Set([...LISTS.income, ...LISTS.expense, ...live().map(t => t.category)])].sort((a, b) => a.localeCompare(b));
+  $('fCat').replaceChildren(new Option('All categories', ''), ...names.map(c => new Option(c, c)));
+  $('fCat').value = names.includes(chosen) ? chosen : '';
 }
+
+function render() { renderFilter(); renderDashboard(); renderHistory(); }
 
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => show(b.dataset.tab));
 document.querySelectorAll('[data-type]').forEach(b => b.onclick = () => setType(b.dataset.type));
@@ -255,13 +263,14 @@ $('form').onsubmit = e => {
   const cents = Math.round(Number(text) * 100);
   if (!/^(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(text) || cents <= 0 || !Number.isSafeInteger(cents))
     return alert('Enter an amount above $0, with up to 2 decimal places.');
+  if (!$('category').value) return alert('Choose a category.');
   if (!$('date').value) return alert('Choose a date.');
   const t = {id: Date.now().toString(36) + Math.random().toString(36).slice(2), created: Date.now(),
     type, cents, category: $('category').value, date: $('date').value, note: $('note').value.trim()};
   if (!save([...items, t])) return;
   sync();
   view = new Date(Number(t.date.slice(0,4)), Number(t.date.slice(5,7)) - 1, 1);
-  $('amount').value = $('note').value = '';
+  $('amount').value = $('note').value = $('category').value = '';
   $('date').value = today();
   document.activeElement.blur();
   render();

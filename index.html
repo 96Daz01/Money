@@ -107,6 +107,19 @@ nav b{display:block;font-size:22px;line-height:1.1}nav small{font-size:12px}
   </form>
 </section>
 
+<section id="savings" hidden>
+  <div class="card">
+    <div class="dim">Current savings</div><div class="big" id="saveTotal"></div>
+    <div class="leg"><span></span><span>Initial savings</span><strong id="saveStart"></strong></div>
+    <div class="leg"><span></span><span>Net cashflow, all entries</span><strong id="saveNet"></strong></div>
+  </div>
+  <form class="card" id="saveForm" novalidate>
+    <label for="initial" style="margin-top:0">Initial savings amount ($)</label>
+    <input id="initial" inputmode="decimal" placeholder="0.00" autocomplete="off">
+    <button class="primary">Save amount</button>
+  </form>
+</section>
+
 <section id="history" hidden>
   <input id="search" type="search" placeholder="Search notes, categories or amounts">
   <div class="row" style="margin:10px 0">
@@ -144,6 +157,7 @@ nav b{display:block;font-size:22px;line-height:1.1}nav small{font-size:12px}
 <nav>
   <button data-tab="dashboard"><b>◔</b><small>Dashboard</small></button>
   <button data-tab="add"><b>＋</b><small>Add</small></button>
+  <button data-tab="savings"><b>$</b><small>Savings</small></button>
   <button data-tab="history"><b>☰</b><small>History</small></button>
 </nav>
 
@@ -273,6 +287,27 @@ function renderCashflow() {
     <small class="dim">Month: ${signed(r.net)}</small></div>`).join('') : '<p class="dim">No entries for this year yet.</p>';
 }
 
+const SAVE = KEY + '-savings';
+let savings = {cents: 0, synced: true}, typing = false;
+try { const v = JSON.parse(localStorage.getItem(SAVE)); if (Number.isSafeInteger(v?.cents)) savings = v; } catch (e) {}
+function saveSavings(next) {
+  try { localStorage.setItem(SAVE, JSON.stringify(next)); }
+  catch (e) { alert('Could not save on this phone.'); return false; }
+  savings = next;
+  return true;
+}
+function renderSavings() {
+  const net = sum(live(), 'income') - sum(live(), 'expense');
+  const total = savings.cents + net;
+  $('saveTotal').textContent = money(total);
+  $('saveTotal').className = 'big' + (total < 0 ? ' out' : '');
+  $('saveStart').textContent = money(savings.cents);
+  $('saveNet').textContent = money(net);
+  $('saveNet').className = net < 0 ? 'out' : 'in';
+  // Don't overwrite an amount that is being typed
+  if (!typing) $('initial').value = (savings.cents / 100).toFixed(2);
+}
+
 function renderHistory() {
   const q = $('search').value.trim().toLowerCase();
   const ft = $('fType').value, fc = $('fCat').value;
@@ -295,7 +330,7 @@ function renderFilter() {
   $('fCat').value = names.includes(chosen) ? chosen : '';
 }
 
-function render() { renderFilter(); renderDashboard(); renderCashflow(); renderHistory(); }
+function render() { renderFilter(); renderDashboard(); renderCashflow(); renderSavings(); renderHistory(); }
 
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => show(b.dataset.tab));
 document.querySelectorAll('[data-type]').forEach(b => b.onclick = () => setType(b.dataset.type));
@@ -321,6 +356,21 @@ $('form').onsubmit = e => {
   document.activeElement.blur();
   render();
   toast('Transaction saved');
+};
+
+$('initial').oninput = () => typing = true;
+$('saveForm').onsubmit = e => {
+  e.preventDefault();
+  const text = $('initial').value.replace(/[$,\s]/g, '');
+  const cents = Math.round(Number(text) * 100);
+  if (!/^(\d+(\.\d{0,2})?|\.\d{1,2})$/.test(text) || !Number.isSafeInteger(cents))
+    return alert('Enter an amount of $0 or more, with up to 2 decimal places.');
+  if (!saveSavings({cents, synced: false})) return;
+  typing = false;
+  document.activeElement.blur();
+  render();
+  toast('Savings amount saved');
+  sync();
 };
 
 $('list').onclick = e => {
@@ -357,6 +407,8 @@ $('export').onclick = async () => {
 
 $('reset').onclick = () => {
   if (confirm('Delete ALL transactions for everyone sharing this ledger? This cannot be undone.') && save(items.map(t => ({...t, deleted:true, synced:false})))) {
+    typing = false;
+    saveSavings({cents:0, synced:false});
     sync();
     try { localStorage.removeItem(KEY + '-backup'); } catch (e) {}
     render();
@@ -426,6 +478,15 @@ async function sync() {
     const merged = new Map(remote.map(t => [t.id, {...t, synced:true}]));
     items.filter(t => !t.synced).forEach(t => merged.set(t.id, t));
     if (save([...merged.values()])) { render(); status(`Signed in as ${mine.email}. Last synced ${new Date().toLocaleTimeString('en-AU', {timeStyle:'short'})}.`); }
+
+    const sending = savings;
+    if (!sending.synced) {
+      await call('savings?on_conflict=id', {method:'POST', headers:{Prefer:'resolution=merge-duplicates,return=minimal'}, body: JSON.stringify([{id:1, cents: sending.cents}])});
+      if (savings === sending) saveSavings({...sending, synced:true});
+    }
+    const [row] = await call('savings?select=cents&id=eq.1');
+    if (row && savings.synced) saveSavings({cents: row.cents, synced:true});
+    renderSavings();
   } catch (e) {
     if (session !== mine) again = !!session;
     else if (e.code === 400 && Date.now() > mine.expires - 60000) { setSession(null); status('Please sign in again. Your entries are still here.'); }
@@ -449,10 +510,12 @@ $('login').onsubmit = async e => {
 };
 $('syncNow').onclick = sync;
 $('signout').onclick = () => {
-  const unsent = items.filter(t => !t.synced).length;
+  const unsent = items.filter(t => !t.synced).length + (savings.synced ? 0 : 1);
   if (!confirm(unsent ? `${unsent} change(s) have not synced and will be lost. Sign out anyway?` : 'Sign out and remove the ledger from this phone?')) return;
   if (!save([])) return;
-  try { localStorage.removeItem(KEY + '-backup'); } catch (e) {}
+  try { [KEY + '-backup', SAVE].forEach(k => localStorage.removeItem(k)); } catch (e) {}
+  savings = {cents: 0, synced: true};
+  typing = false;
   setSession(null);
   render();
   status('Signed out.');
@@ -531,7 +594,7 @@ $('forgot').onclick = () => {
   const unsent = items.filter(t => !t.deleted && !t.synced).length;
   if (!confirm(`Reset the PIN? This erases the ledger from this phone and signs you out. Synced entries stay online.${unsent ? ` ${unsent} unsynced entries will be LOST.` : ''}`)) return;
   session = null;
-  try { [KEY, KEY + '-backup', AUTH, PIN].forEach(k => localStorage.removeItem(k)); } catch (e) {}
+  try { [KEY, KEY + '-backup', SAVE, AUTH, PIN].forEach(k => localStorage.removeItem(k)); } catch (e) {}
   location.reload();
 };
 // Lock again whenever the app goes into the background

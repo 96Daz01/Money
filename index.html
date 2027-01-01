@@ -50,12 +50,16 @@ nav button[aria-current=page]{color:var(--blue)}
 nav b{display:block;font-size:22px;line-height:1.1}nav small{font-size:12px}
 #toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 96px);background:#48484a;padding:10px 18px;border-radius:20px;white-space:nowrap}
 [hidden]{display:none!important}
-#lock{position:fixed;inset:0;z-index:10;background:#000;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:calc(env(safe-area-inset-top) + 40px) 24px 24px;text-align:center}
+#lock{position:fixed;inset:0;z-index:10;background:#000;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:calc(env(safe-area-inset-top) + 24px) 16px 24px;text-align:center}
 #dots{font-size:32px;letter-spacing:12px;margin:16px 0;min-height:45px}
 #lockMsg{min-height:24px;margin-bottom:12px}
-#pad{display:grid;grid-template-columns:repeat(3,76px);gap:14px}
-#pad button{height:76px;border-radius:50%;font-size:28px}
+#pad{display:grid;grid-template-columns:repeat(3,min(96px,25vw));gap:16px;flex:none}
+#pad button{aspect-ratio:1;border-radius:50%;font-size:38px;padding:0;touch-action:manipulation}
 .link{background:none;color:var(--blue);margin-top:16px}
+#months{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:12px}
+#months button{padding:0;min-height:48px}
+#months button[aria-pressed=true]{background:var(--blue)}
+button:disabled{opacity:.3}
 </style>
 </head>
 <body>
@@ -72,10 +76,13 @@ nav b{display:block;font-size:22px;line-height:1.1}nav small{font-size:12px}
 
 <section id="dashboard">
   <div class="card"><div class="dim">Total balance</div><div class="big" id="balance"></div></div>
-  <div class="card row">
-    <button class="fit" id="prev" aria-label="Previous month">‹</button>
-    <strong id="month" style="text-align:center"></strong>
-    <button class="fit" id="next" aria-label="Next month">›</button>
+  <div class="card">
+    <div class="row">
+      <button class="fit" id="prev" aria-label="Previous year">‹</button>
+      <strong id="month" style="text-align:center;font-size:20px"></strong>
+      <button class="fit" id="next" aria-label="Next year">›</button>
+    </div>
+    <div id="months"></div>
   </div>
   <div class="row">
     <div class="card"><div class="dim">Income</div><div class="stat in" id="income"></div></div>
@@ -100,7 +107,7 @@ nav b{display:block;font-size:22px;line-height:1.1}nav small{font-size:12px}
     <label for="category">Category</label>
     <select id="category"></select>
     <label for="date">Date</label>
-    <input id="date" type="date">
+    <input id="date" type="date" min="2027-01-01">
     <label for="note">Note</label>
     <input id="note" maxlength="80" placeholder="Optional" autocomplete="off">
     <button class="primary">Save transaction</button>
@@ -185,7 +192,9 @@ const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.g
 
 let items = load();
 let type = 'expense';
-let view = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
+const START = '2027-01-01';
+const startMonth = new Date(2027, 0, 1);
+let view = new Date(Math.max(startMonth, new Date(new Date().getFullYear(), new Date().getMonth(), 1)));
 let toastTimer;
 
 function load() {
@@ -231,9 +240,27 @@ function setType(t) {
 const sum = (list, t) => list.reduce((n, x) => x.type === t ? n + x.cents : n, 0);
 
 const live = () => items.filter(t => !t.deleted);
+// Totals only count entries from the start date
+const counted = () => live().filter(t => t.date >= START);
+
+// Years run from 2027 to the latest of this year and any entry
+const lastYear = () => Math.max(2027, new Date().getFullYear(), ...counted().map(t => Number(t.date.slice(0, 4))));
+function renderMonths() {
+  const year = view.getFullYear();
+  $('prev').disabled = year <= 2027;
+  $('next').disabled = year >= lastYear();
+  $('months').replaceChildren(...Array.from({length: 12}, (_, i) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = new Date(year, i, 1).toLocaleDateString('en-AU', {month:'short'}).slice(0, 3);
+    b.setAttribute('aria-pressed', i === view.getMonth());
+    b.onclick = () => { view = new Date(year, i, 1); render(); };
+    return b;
+  }));
+}
 
 function renderDashboard() {
-  const balance = sum(live(), 'income') - sum(live(), 'expense');
+  const balance = sum(counted(), 'income') - sum(counted(), 'expense');
   $('balance').textContent = money(balance);
   $('balance').className = 'big' + (balance < 0 ? ' out' : '');
 
@@ -297,7 +324,7 @@ function saveSavings(next) {
   return true;
 }
 function renderSavings() {
-  const net = sum(live(), 'income') - sum(live(), 'expense');
+  const net = sum(counted(), 'income') - sum(counted(), 'expense');
   const total = savings.cents + net;
   $('saveTotal').textContent = money(total);
   $('saveTotal').className = 'big' + (total < 0 ? ' out' : '');
@@ -330,12 +357,12 @@ function renderFilter() {
   $('fCat').value = names.includes(chosen) ? chosen : '';
 }
 
-function render() { renderFilter(); renderDashboard(); renderCashflow(); renderSavings(); renderHistory(); }
+function render() { renderMonths(); renderFilter(); renderDashboard(); renderCashflow(); renderSavings(); renderHistory(); }
 
 document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => show(b.dataset.tab));
 document.querySelectorAll('[data-type]').forEach(b => b.onclick = () => setType(b.dataset.type));
-$('prev').onclick = () => { view.setMonth(view.getMonth() - 1); render(); };
-$('next').onclick = () => { view.setMonth(view.getMonth() + 1); render(); };
+$('prev').onclick = () => { view.setFullYear(view.getFullYear() - 1); render(); };
+$('next').onclick = () => { view.setFullYear(view.getFullYear() + 1); render(); };
 ['search', 'fType', 'fCat'].forEach(id => $(id).addEventListener('input', renderHistory));
 
 $('form').onsubmit = e => {
@@ -346,6 +373,7 @@ $('form').onsubmit = e => {
     return alert('Enter an amount above $0, with up to 2 decimal places.');
   if (!$('category').value) return alert('Choose a category.');
   if (!$('date').value) return alert('Choose a date.');
+  if ($('date').value < START) return alert('Dates start from 1 January 2027.');
   const t = {id: Date.now().toString(36) + Math.random().toString(36).slice(2), created: Date.now(),
     type, cents, category: $('category').value, date: $('date').value, note: $('note').value.trim()};
   if (!save([...items, t])) return;
@@ -530,6 +558,8 @@ const PIN = KEY + '-pin';
 let pinData = null, entry = '', first = '', mode = '', busy = false;
 try { pinData = JSON.parse(localStorage.getItem(PIN)); } catch (e) {}
 
+// No PIN is needed for 5 minutes after it was last entered
+const recent = () => { const age = Date.now() - pinData?.unlocked; return age >= 0 && age < 5 * 60000; };
 const dots = () => $('dots').textContent = '●'.repeat(entry.length) + '○'.repeat(4 - entry.length);
 const storePin = () => { try { localStorage.setItem(PIN, JSON.stringify(pinData)); return true; } catch (e) { return false; } };
 async function hash(pin, salt) {
@@ -566,7 +596,7 @@ async function press(key) {
       if (entry !== first) return lock('set', 'PINs did not match. Try again.');
       const salt = crypto.getRandomValues(new Uint32Array(4)).join('-');
       const old = pinData;
-      pinData = {salt, hash: await hash(entry, salt), fails: 0, until: 0};
+      pinData = {salt, hash: await hash(entry, salt), fails: 0, until: 0, unlocked: Date.now()};
       if (!storePin()) { pinData = old; return lock('set', 'Could not save the PIN on this phone.'); }
       unlock();
       toast('PIN saved');
@@ -574,6 +604,7 @@ async function press(key) {
       const ok = await hash(entry, pinData.salt) === pinData.hash;
       pinData.fails = ok ? 0 : pinData.fails + 1;
       if (pinData.fails >= 5) { pinData.fails = 0; pinData.until = Date.now() + 30000; }
+      if (ok) pinData.unlocked = Date.now();
       storePin();
       if (ok) unlock();
       else lock('unlock', Date.now() < pinData.until ? 'Too many tries. Wait 30 seconds.' : 'Wrong PIN. Try again.');
@@ -597,9 +628,14 @@ $('forgot').onclick = () => {
   try { [KEY, KEY + '-backup', SAVE, AUTH, PIN].forEach(k => localStorage.removeItem(k)); } catch (e) {}
   location.reload();
 };
-// Lock again whenever the app goes into the background
-document.addEventListener('visibilitychange', () => { if (document.hidden && pinData) lock('unlock'); });
-lock(pinData ? 'unlock' : 'set');
+// Cover the ledger in the background, then reopen it if the 5 minutes aren't up
+document.addEventListener('visibilitychange', () => {
+  if (!pinData) return;
+  if (document.hidden) lock('unlock');
+  else if (recent()) unlock();
+});
+if (recent()) unlock();
+else lock(pinData ? 'unlock' : 'set');
 
 $('date').value = today();
 sync();

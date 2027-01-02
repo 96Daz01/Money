@@ -7,11 +7,11 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Money">
-<meta name="theme-color" content="#000000">
+<meta name="theme-color" content="#fff0f6">
 <title>Money</title>
 <link rel="apple-touch-icon" href="icon.png">
 <style>
-:root{color-scheme:dark;--card:#1c1c1e;--field:#2c2c2e;--text:#fff;--dim:#aeaeb2;--blue:#0a84ff;--green:#30d158;--red:#ff453a}
+:root{color-scheme:light;--pink:#ff9db2;--peach:#ffccc5;--lilac:#ffc7e3;--sun:#ffdc82;--mint:#9fddd0;--sky:#b5daed;--card:#fff;--field:#fff0ee;--text:#3b2a3f;--dim:#705e74;--blue:#3b2a3f;--green:#12705d;--red:#b4234a}
 *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
 body{background:#000;color:var(--text);font:16px/1.4 -apple-system,BlinkMacSystemFont,sans-serif;
   padding:calc(env(safe-area-inset-top) + 12px) 16px calc(env(safe-area-inset-bottom) + 84px)}
@@ -36,19 +36,19 @@ label{display:block;color:var(--dim);margin:14px 0 6px}
 .dot{width:12px;height:12px;border-radius:50%}
 .seg{display:flex;background:var(--field);border-radius:12px;padding:3px}
 .seg button{flex:1;background:none;min-height:44px}
-.seg button[aria-pressed=true]{background:#636366}
+.seg button[aria-pressed=true]{background:#ffdc82}
 .primary{background:var(--blue);width:100%;margin-top:18px}
 .danger{color:var(--red);width:100%;margin-top:10px}
-.item{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid #38383a}
+.item{display:flex;gap:10px;align-items:center;padding:10px 0;border-top:1px solid #ffccc5}
 .item:first-child{border-top:0}
 .item>div{flex:1;min-width:0;overflow-wrap:anywhere}
 .item small{display:block;color:var(--dim);font-size:13px}
 .item button{min-width:48px;color:var(--red)}
-nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#161618;border-top:1px solid #38383a;padding:6px 8px calc(env(safe-area-inset-bottom) + 6px)}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;background:#fff;border-top:1px solid #ffccc5;padding:6px 8px calc(env(safe-area-inset-bottom) + 6px)}
 nav button{flex:1;background:none;color:var(--dim);min-height:54px}
 nav button[aria-current=page]{color:var(--blue)}
 nav b{display:block;font-size:22px;line-height:1.1}nav small{font-size:12px}
-#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 96px);background:#48484a;padding:10px 18px;border-radius:20px;white-space:nowrap}
+#toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom) + 96px);background:#3b2a3f;padding:10px 18px;border-radius:20px;white-space:nowrap}
 [hidden]{display:none!important}
 #lock{position:fixed;inset:0;z-index:10;background:#000;overflow:auto;display:flex;flex-direction:column;align-items:center;padding:calc(env(safe-area-inset-top) + 24px) 16px 24px;text-align:center}
 #dots{font-size:32px;letter-spacing:12px;margin:16px 0;min-height:45px}
@@ -60,6 +60,42 @@ nav b{display:block;font-size:22px;line-height:1.1}nav small{font-size:12px}
 #months button{padding:0;min-height:48px}
 #months button[aria-pressed=true]{background:var(--blue)}
 button:disabled{opacity:.3}
+
+body{background:linear-gradient(170deg,#fff0f6,#fffaf0 45%,#eef8fb) fixed;min-height:100vh}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top);background:#3b2a3f;z-index:11}
+h1{font-weight:800;letter-spacing:-.5px}
+h1::after{content:"";display:block;width:56px;height:7px;border-radius:9px;background:linear-gradient(90deg,var(--pink),var(--sun),var(--mint),var(--sky))}
+.card{border-radius:26px;box-shadow:0 8px 22px #b0607a1f}
+button{border-radius:999px}input,select{border-radius:16px;border:2px solid var(--peach)}
+button:active{transform:scale(.95)}
+header button{background:var(--lilac)}
+#dashboard>.card:first-child{background:linear-gradient(135deg,var(--pink),var(--peach) 55%,var(--lilac))}
+#dashboard>.card:first-child .dim,#dashboard>.card:first-child .out{color:var(--text)}
+#dashboard .row>.card:first-child{background:var(--mint)}
+#dashboard .row>.card:last-child{background:var(--sun)}
+#dashboard .row>.card .dim,#dashboard .row>.card .stat{color:var(--text)}
+#months button{background:var(--sky)}
+#months button[aria-pressed=true]{background:var(--pink);box-shadow:inset 0 0 0 3px var(--text)}
+#savings>.card:first-child{background:linear-gradient(150deg,var(--mint),var(--sky))}
+#savings>.card:first-child::before{content:"🐷";font-size:48px;float:right}
+#savings>.card:first-child .dim,#savings>.card:first-child .in,#savings>.card:first-child .out{color:var(--text)}
+.primary{background:var(--pink);box-shadow:0 5px 0 #e57f96}
+.danger{background:var(--peach)}
+.seg{border-radius:999px}.seg button[aria-pressed=true]{background:var(--sun)}
+.link{color:var(--text);text-decoration:underline}
+nav{left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 8px);padding:6px;border:0;border-radius:32px;background:#fff;box-shadow:0 8px 28px #3b2a3f33}
+nav button{border-radius:26px}
+nav button[aria-current=page]{color:var(--text);background:var(--pink)}
+nav button[data-tab=add][aria-current=page]{background:var(--sun)}
+nav button[data-tab=savings][aria-current=page]{background:var(--mint)}
+nav button[data-tab=history][aria-current=page]{background:var(--sky)}
+#toast{color:#fff}
+#lock{background:linear-gradient(165deg,var(--lilac),var(--peach) 50%,var(--sky))}
+#lock .dim{color:var(--text)}
+#pad button{background:#fff;box-shadow:0 5px 0 var(--pink)}
+#pad button:nth-child(3n+2){box-shadow:0 5px 0 var(--sun)}
+#pad button:nth-child(3n){box-shadow:0 5px 0 var(--mint)}
+#lock .link{background:none}
 </style>
 </head>
 <body>
@@ -116,7 +152,8 @@ button:disabled{opacity:.3}
 
 <section id="savings" hidden>
   <div class="card">
-    <div class="dim">Current savings</div><div class="big" id="saveTotal"></div>
+    <div class="dim">Current savings</div>
+    <button type="button" id="reveal" style="width:100%;background:none;padding:8px 0;text-align:left"><span class="big" id="saveTotal" style="display:block"></span><small class="dim" id="revealHint"></small></button>
     <div class="leg"><span></span><span>Initial savings</span><strong id="saveStart"></strong></div>
     <div class="leg"><span></span><span>Net cashflow, all entries</span><strong id="saveNet"></strong></div>
   </div>
@@ -181,7 +218,8 @@ const LISTS = {
     'GA Mortgage', 'Groceries', 'Health', 'Husband’s Other', 'Personal Bills', 'Subscriptions', 'Wife’s Other', 'Work Lunches']
 };
 // One distinct colour per expense category; older categories show grey
-const colour = c => { const i = LISTS.expense.indexOf(c); return i < 0 ? '#8e8e93' : `hsl(${i * 137.5 % 360} 80% 60%)`; };
+const SHADES = ['#ff9db2','#9fddd0','#ffdc82','#b5daed','#ffc7e3','#ffccc5','#e5708c','#5fbfac','#eeb83f','#7fb6da','#ee99c6','#f5a196','#b54c69','#2f8f7c','#b98716','#4a86ad'];
+const colour = c => SHADES[LISTS.expense.indexOf(c)] || '#b9aebb';
 const $ = id => document.getElementById(id);
 const aud = new Intl.NumberFormat('en-AU', {style:'currency', currency:'AUD', currencyDisplay:'narrowSymbol'});
 const money = cents => aud.format(cents / 100);
@@ -224,6 +262,7 @@ function toast(msg) {
 }
 
 function show(tab) {
+  revealed = false;
   document.querySelectorAll('section').forEach(s => s.hidden = s.id !== tab);
   document.querySelectorAll('nav button').forEach(b => b.setAttribute('aria-current', b.dataset.tab === tab ? 'page' : 'false'));
   $('title').textContent = tab[0].toUpperCase() + tab.slice(1);
@@ -282,7 +321,7 @@ function renderDashboard() {
     from = to;
     return slice;
   });
-  $('donut').style.background = slices.length ? `conic-gradient(${slices.join(',')})` : '#38383a';
+  $('donut').style.background = slices.length ? `conic-gradient(${slices.join(',')})` : '#ffccc5';
   $('legend').innerHTML = totals.length ? totals.map(([c, v]) =>
     `<div class="leg"><span class="dot" style="background:${colour(c)}"></span><span>${esc(c)}</span><span class="dim">${Math.round(v/spent*100)}%</span><strong>${money(v)}</strong></div>`
   ).join('') : '<p class="dim">No expenses this month. Tap Add to record one.</p>';
@@ -308,14 +347,14 @@ function renderCashflow() {
   $('flowTitle').textContent = `${year} cumulative net cashflow`;
   $('flowTotal').textContent = signed(total);
   $('flowTotal').className = 'big ' + tone(total);
-  $('flow').innerHTML = rows.length ? rows.map(r => `<div style="padding:10px 0;border-top:1px solid #38383a">
+  $('flow').innerHTML = rows.length ? rows.map(r => `<div style="padding:10px 0;border-top:1px solid #ffccc5">
     <div class="row"><span>${r.name}</span><strong class="${tone(r.total)}" style="text-align:right">${signed(r.total)}</strong></div>
-    <div style="height:8px;margin:4px 0;border-radius:4px;background:var(--field)"><div style="height:100%;border-radius:4px;width:${Math.abs(r.total) / max * 100}%;background:var(--${r.total < 0 ? 'red' : 'green'})"></div></div>
+    <div style="height:8px;margin:4px 0;border-radius:4px;background:var(--field)"><div style="height:100%;border-radius:4px;width:${Math.abs(r.total) / max * 100}%;background:var(--${r.total < 0 ? 'pink' : 'mint'})"></div></div>
     <small class="dim">Month: ${signed(r.net)}</small></div>`).join('') : '<p class="dim">No entries for this year yet.</p>';
 }
 
 const SAVE = KEY + '-savings';
-let savings = {cents: 0, synced: true}, typing = false;
+let savings = {cents: 0, synced: true}, typing = false, revealed = false;
 try { const v = JSON.parse(localStorage.getItem(SAVE)); if (Number.isSafeInteger(v?.cents)) savings = v; } catch (e) {}
 function saveSavings(next) {
   try { localStorage.setItem(SAVE, JSON.stringify(next)); }
@@ -326,11 +365,15 @@ function saveSavings(next) {
 function renderSavings() {
   const net = sum(counted(), 'income') - sum(counted(), 'expense');
   const total = savings.cents + net;
-  $('saveTotal').textContent = money(total);
-  $('saveTotal').className = 'big' + (total < 0 ? ' out' : '');
-  $('saveStart').textContent = money(savings.cents);
-  $('saveNet').textContent = money(net);
-  $('saveNet').className = net < 0 ? 'out' : 'in';
+  // Mask every figure that would give the total away, including its colour
+  const show = c => revealed ? money(c) : '$ ••••••';
+  $('saveTotal').textContent = show(total);
+  $('saveTotal').className = 'big' + (revealed && total < 0 ? ' out' : '');
+  $('saveStart').textContent = show(savings.cents);
+  $('saveNet').textContent = show(net);
+  $('saveNet').className = revealed ? (net < 0 ? 'out' : 'in') : '';
+  $('initial').type = revealed ? 'text' : 'password';
+  $('revealHint').textContent = revealed ? 'Tap to hide' : 'Tap to reveal';
   // Don't overwrite an amount that is being typed
   if (!typing) $('initial').value = (savings.cents / 100).toFixed(2);
 }
@@ -387,6 +430,9 @@ $('form').onsubmit = e => {
 };
 
 $('initial').oninput = () => typing = true;
+$('reveal').onclick = () => { revealed = !revealed; renderSavings(); };
+// Hide again when the app goes into the background
+document.addEventListener('visibilitychange', () => { if (document.hidden) { revealed = false; renderSavings(); } });
 $('saveForm').onsubmit = e => {
   e.preventDefault();
   const text = $('initial').value.replace(/[$,\s]/g, '');

@@ -96,8 +96,11 @@ nav button[data-tab=history][aria-current=page]{background:var(--sky)}
 #pad button:nth-child(3n+2){box-shadow:0 5px 0 var(--sun)}
 #pad button:nth-child(3n){box-shadow:0 5px 0 var(--mint)}
 #lock .link{background:none}
-#date{text-align:center}
-#date::-webkit-date-and-time-value,#from::-webkit-date-and-time-value,#to::-webkit-date-and-time-value{text-align:center}
+/* Match the Date field to the Category field */
+#date,#category,#from,#to{height:48px;padding:0 12px;text-align:left}
+#date::-webkit-date-and-time-value,#from::-webkit-date-and-time-value,#to::-webkit-date-and-time-value{text-align:left;margin:0;line-height:44px}
+#date::-webkit-datetime-edit,#from::-webkit-datetime-edit,#to::-webkit-datetime-edit{padding:0}
+#date::-webkit-datetime-edit-fields-wrapper,#from::-webkit-datetime-edit-fields-wrapper,#to::-webkit-datetime-edit-fields-wrapper{padding:0}
 </style>
 </head>
 <body>
@@ -173,10 +176,14 @@ nav button[data-tab=history][aria-current=page]{background:var(--sky)}
     <select id="fCat" aria-label="Filter by category"><option value="">All categories</option></select>
   </div>
   <div class="row" style="margin-bottom:10px;align-items:flex-end">
-    <div><label for="from" style="margin-top:0">From</label><input id="from" type="date" style="text-align:center"></div>
-    <div><label for="to" style="margin-top:0">To</label><input id="to" type="date" style="text-align:center"></div>
+    <div><label for="from" style="margin-top:0">From</label><input id="from" type="date"></div>
+    <div><label for="to" style="margin-top:0">To</label><input id="to" type="date"></div>
   </div>
   <button type="button" id="clearDates" style="width:100%;margin-bottom:12px">Clear dates</button>
+  <div class="row">
+    <div class="card" style="background:var(--mint)"><div>Income</div><div class="stat" id="periodIn"></div></div>
+    <div class="card" style="background:var(--sun)"><div>Expenses</div><div class="stat" id="periodOut"></div></div>
+  </div>
   <div class="card" style="background:var(--lilac)">
     <div id="totalLabel">Total</div>
     <output class="big" id="total" style="display:block"></output>
@@ -401,12 +408,14 @@ function renderHistory() {
     .sort((a, b) => b.date.localeCompare(a.date) || b.created - a.created);
   // Totals follow every filter: dates, type, category and search
   const inc = sum(found, 'income'), exp = sum(found, 'expense');
+  $('periodIn').textContent = money(inc);
+  $('periodOut').textContent = money(exp);
   const total = ft === 'income' ? inc : ft === 'expense' ? exp : inc - exp;
   $('totalLabel').textContent = ft === 'income' ? 'Total income' : ft === 'expense' ? 'Total expenses' : 'Net total';
   $('total').textContent = (total < 0 ? '−' : '') + money(Math.abs(total));
   const count = `${found.length} ${found.length === 1 ? 'entry' : 'entries'}`;
   $('totalDetail').textContent = from && to && from > to ? 'The From date is after the To date.'
-    : ft ? count : `${count}. Income ${money(inc)}, expenses ${money(exp)}`;
+    : count;
   $('list').innerHTML = found.length ? found.map(t => {
     const date = new Date(t.date + 'T00:00').toLocaleDateString('en-AU', {day:'numeric', month:'short', year:'numeric'});
     return `<div class="item"><div>${esc(t.note || t.category)}<small>${esc(t.category)}, ${date}</small></div>
@@ -429,7 +438,7 @@ document.querySelectorAll('[data-type]').forEach(b => b.onclick = () => setType(
 $('prev').onclick = () => { view.setFullYear(view.getFullYear() - 1); render(); };
 $('next').onclick = () => { view.setFullYear(view.getFullYear() + 1); render(); };
 $('clearDates').onclick = () => { $('from').value = $('to').value = ''; renderHistory(); };
-['search', 'fType', 'fCat', 'from', 'to'].forEach(id => $(id).addEventListener('input', renderHistory));
+['search', 'fType', 'fCat', 'from', 'to'].forEach(id => ['input', 'change'].forEach(type => $(id).addEventListener(type, renderHistory)));
 
 $('form').onsubmit = e => {
   e.preventDefault();

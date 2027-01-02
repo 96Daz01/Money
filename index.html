@@ -96,6 +96,8 @@ nav button[data-tab=history][aria-current=page]{background:var(--sky)}
 #pad button:nth-child(3n+2){box-shadow:0 5px 0 var(--sun)}
 #pad button:nth-child(3n){box-shadow:0 5px 0 var(--mint)}
 #lock .link{background:none}
+#date{text-align:center}
+#date::-webkit-date-and-time-value,#from::-webkit-date-and-time-value,#to::-webkit-date-and-time-value{text-align:center}
 </style>
 </head>
 <body>
@@ -170,6 +172,16 @@ nav button[data-tab=history][aria-current=page]{background:var(--sky)}
     <select id="fType" aria-label="Filter by type"><option value="">All types</option><option value="expense">Expenses</option><option value="income">Income</option></select>
     <select id="fCat" aria-label="Filter by category"><option value="">All categories</option></select>
   </div>
+  <div class="row" style="margin-bottom:10px;align-items:flex-end">
+    <div><label for="from" style="margin-top:0">From</label><input id="from" type="date" style="text-align:center"></div>
+    <div><label for="to" style="margin-top:0">To</label><input id="to" type="date" style="text-align:center"></div>
+  </div>
+  <button type="button" id="clearDates" style="width:100%;margin-bottom:12px">Clear dates</button>
+  <div class="card" style="background:var(--lilac)">
+    <div id="totalLabel">Total</div>
+    <output class="big" id="total" style="display:block"></output>
+    <small id="totalDetail"></small>
+  </div>
   <div class="card" id="list"></div>
 </section>
 
@@ -215,10 +227,10 @@ const AUTH = KEY + '-session';
 const LISTS = {
   income: ['BR Income', 'GA Income', 'Money Received', 'Salary'],
   expense: ['BC Expenses', 'BC Mortgage', 'BR Expenses', 'BR Mortgage', 'Car Expenses', 'Eating Out', 'Fitness', 'GA Expenses',
-    'GA Mortgage', 'Groceries', 'Health', 'Husband’s Other', 'Personal Bills', 'Subscriptions', 'Wife’s Other', 'Work Lunches']
+    'GA Mortgage', 'Groceries', 'Health', 'Husband’s Other', 'Personal Bills', 'Pet Expenses', 'Subscriptions', 'Wife’s Other', 'Work Lunches']
 };
 // One distinct colour per expense category; older categories show grey
-const SHADES = ['#ff9db2','#9fddd0','#ffdc82','#b5daed','#ffc7e3','#ffccc5','#e5708c','#5fbfac','#eeb83f','#7fb6da','#ee99c6','#f5a196','#b54c69','#2f8f7c','#b98716','#4a86ad'];
+const SHADES = ['#ff9db2','#9fddd0','#ffdc82','#b5daed','#ffc7e3','#ffccc5','#e5708c','#5fbfac','#eeb83f','#7fb6da','#ee99c6','#f5a196','#b54c69','#2f8f7c','#b98716','#4a86ad','#8d5a97'];
 const colour = c => SHADES[LISTS.expense.indexOf(c)] || '#b9aebb';
 const $ = id => document.getElementById(id);
 const aud = new Intl.NumberFormat('en-AU', {style:'currency', currency:'AUD', currencyDisplay:'narrowSymbol'});
@@ -381,10 +393,20 @@ function renderSavings() {
 function renderHistory() {
   const q = $('search').value.trim().toLowerCase();
   const ft = $('fType').value, fc = $('fCat').value;
+  const from = $('from').value, to = $('to').value;
   const found = live()
     .filter(t => (!ft || t.type === ft) && (!fc || t.category === fc) &&
+      (!from || t.date >= from) && (!to || t.date <= to) &&
       `${t.note} ${t.category} ${(t.cents/100).toFixed(2)} ${t.date}`.toLowerCase().includes(q))
     .sort((a, b) => b.date.localeCompare(a.date) || b.created - a.created);
+  // Totals follow every filter: dates, type, category and search
+  const inc = sum(found, 'income'), exp = sum(found, 'expense');
+  const total = ft === 'income' ? inc : ft === 'expense' ? exp : inc - exp;
+  $('totalLabel').textContent = ft === 'income' ? 'Total income' : ft === 'expense' ? 'Total expenses' : 'Net total';
+  $('total').textContent = (total < 0 ? '−' : '') + money(Math.abs(total));
+  const count = `${found.length} ${found.length === 1 ? 'entry' : 'entries'}`;
+  $('totalDetail').textContent = from && to && from > to ? 'The From date is after the To date.'
+    : ft ? count : `${count}. Income ${money(inc)}, expenses ${money(exp)}`;
   $('list').innerHTML = found.length ? found.map(t => {
     const date = new Date(t.date + 'T00:00').toLocaleDateString('en-AU', {day:'numeric', month:'short', year:'numeric'});
     return `<div class="item"><div>${esc(t.note || t.category)}<small>${esc(t.category)}, ${date}</small></div>
@@ -406,7 +428,8 @@ document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => show(b.da
 document.querySelectorAll('[data-type]').forEach(b => b.onclick = () => setType(b.dataset.type));
 $('prev').onclick = () => { view.setFullYear(view.getFullYear() - 1); render(); };
 $('next').onclick = () => { view.setFullYear(view.getFullYear() + 1); render(); };
-['search', 'fType', 'fCat'].forEach(id => $(id).addEventListener('input', renderHistory));
+$('clearDates').onclick = () => { $('from').value = $('to').value = ''; renderHistory(); };
+['search', 'fType', 'fCat', 'from', 'to'].forEach(id => $(id).addEventListener('input', renderHistory));
 
 $('form').onsubmit = e => {
   e.preventDefault();
